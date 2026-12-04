@@ -148,7 +148,7 @@ public class StripeSyncJob : RockJob
             return;
         }
 
-        var startSyncUrl = $"{baseUrl}/finance/rock/sync";
+        var startSyncUrl = $"{baseUrl}/finance/sync/{Uri.EscapeDataString( church )}";
 
         try
         {
@@ -159,7 +159,7 @@ public class StripeSyncJob : RockJob
                 client.DefaultRequestHeaders.Add( "x-api-key", apiKey );
                 client.DefaultRequestHeaders.Add( "x-church", church );
 
-                // 1) Start the sync job (POST /finance/rock/sync)
+                // 1) Start the sync job (POST /finance/sync/{church})
                 using ( var resp = client.PostAsync( startSyncUrl, CreateEmptyJson() ).GetAwaiter().GetResult() )
                 {
                     var body = resp.Content.ReadAsStringAsync().GetAwaiter().GetResult();
@@ -183,8 +183,8 @@ public class StripeSyncJob : RockJob
                     jobId: jobId
                 );
 
-                // 2) Poll for job status until it completes / fails (GET /finance/rock/sync/{jobId})
-                var statusUrl = $"{baseUrl}/finance/rock/sync/{jobId}";
+                // 2) Poll for job status until it completes / fails (GET /finance/sync/{church}/{jobId})
+                var statusUrl = $"{startSyncUrl}/{Uri.EscapeDataString( jobId )}";
                 int attempts = 0;
 
                 while ( true )
@@ -265,7 +265,7 @@ public class StripeSyncJob : RockJob
         new StringContent( "{}", Encoding.UTF8, "application/json" );
 
     /// <summary>
-    /// POST /finance/rock/sync returns the raw job id, e.g. "21".
+    /// POST /finance/sync/{church} returns the raw job id, e.g. "21".
     /// </summary>
     private static string ExtractJobId( string body )
     {
