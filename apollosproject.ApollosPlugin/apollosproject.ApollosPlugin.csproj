@@ -82,7 +82,6 @@
     <Compile Include="Jobs\StripeSyncJob.cs" />
     <Compile Include="Migrations\001_AddPage.cs" />
     <Compile Include="Migrations\002_AddApollosApiUserBlock.cs" />
-    <Compile Include="Rest\ApollosController.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>
   <ItemGroup />
