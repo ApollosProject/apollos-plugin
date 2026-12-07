@@ -78,6 +78,8 @@
     <Reference Include="System.Xml" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="Cluster\ClusterApiKey.cs" />
+    <Compile Include="Cluster\ClusterBaseUrl.cs" />
     <Compile Include="Financial\ApollosGateway.cs" />
     <Compile Include="Jobs\StripeSyncJob.cs" />
     <Compile Include="Migrations\001_AddPage.cs" />
