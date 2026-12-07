@@ -3,9 +3,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.ComponentModel.Composition;
 //using System.Globalization;
-using System.Linq;
 using System.Web.UI;
-using System.Web.UI.WebControls;
 
 using Rock;
 using Rock.Attribute;
@@ -20,13 +18,7 @@ namespace apollosproject.ApollosPlugin.Financial
 
     public static class AttributeKey
     {
-        public const string DeclinedCardNumbers = "DeclinedCardNumbers";
-        public const string GenerateFakeGetPayments = "GenerateFakeGetPayments";
-        public const string GenerateFakeGetPaymentsAsFailed = "GenerateFakeGetPaymentsAsFailed";
-        public const string MaxExpirationYears = "MaxExpirationYears";
-        public const string DeclinedCVV = "DeclinedCVV";
         public const string PromptForNameOnCard = "PromptForNameOnCard";
-        public const string GatewayMode = "GatewayMode";
         public const string EnableSettlementMode = "EnableSettlementMode";
         public const string CreditCardFeeCoveragePercentage = "CreditCardFeeCoveragePercentage";
         public const string ACHTransactionFeeCoverageAmount = "ACHTransactionFeeCoverageAmount";
@@ -46,54 +38,12 @@ namespace apollosproject.ApollosPlugin.Financial
     [ExportMetadata("ComponentName", "ApollosGateway")]
     [Rock.SystemGuid.EntityTypeGuid(ApollosGuids.ENTITYTYPE_FINANCIAL_GATEWAY_APOLLOS)]
 
-    //[TextField( "Declined Card Numbers",
-    //    Key = AttributeKey.DeclinedCardNumbers,
-    //    Description = "Enter partial card numbers that you wish to be declined separated by commas. Any card number that ends with a number matching a value entered here will be declined.",
-    //    IsRequired = false,
-    //    Order = 0 )]
-
-    //[TextField( "Declined CVV",
-    //    Key = AttributeKey.DeclinedCVV,
-    //    Description = "Enter a CVV that should be declined",
-    //    DefaultValue = "911",
-    //    IsRequired = false,
-    //    Order = 1 )]
-
-    //[IntegerField( "Years until Max Expiration",
-    //    Key = AttributeKey.MaxExpirationYears,
-    //    Description = "The number of years before an 'Invalid Card Expiration' validation error occurs.",
-    //    DefaultIntegerValue = 10,
-    //    IsRequired = false,
-    //    Order = 2 )]
-
-    //[BooleanField(
-    //    "Generate Fake Payments",
-    //    Description = "Enable this to return some sample payments for the Download Payments job and block. Note that this requires that some scheduled transactions are created for this gateway.",
-    //    Key = AttributeKey.GenerateFakeGetPayments,
-    //    DefaultBooleanValue = false,
-    //    Order = 3 )]
-
-    //[BooleanField( "Mark Fake Payments as Failed.",
-    //    Key = AttributeKey.GenerateFakeGetPaymentsAsFailed,
-    //    Description = "Set this to true to pretend the scheduled transactions were declined.",
-    //    DefaultBooleanValue = false,
-    //    IsRequired = false,
-    //    Order = 4 )]
-
     //[BooleanField(
     //    "Prompt for Name on Card",
     //    Description = "This will tell the Gateway to prompt for the name on card.",
     //    Key = AttributeKey.PromptForNameOnCard,
     //    DefaultBooleanValue = false,
     //    Order = 5 )]
-
-    //[EnumsField(
-    //    "Gateway Mode",
-    //    Description = "Select the gateway mode",
-    //    Key = AttributeKey.GatewayMode,
-    //    EnumSourceType = typeof( HostedGatewayMode ),
-    //    DefaultValue = "1", // Unhosted
-    //    Order = 6 )]
 
     //[DecimalField(
     //    "Credit Card Fee Coverage Percentage",
@@ -143,13 +93,14 @@ namespace apollosproject.ApollosPlugin.Financial
         }
 
         /// <summary>
-        /// Gets the obsidian control file URL.
+        /// Gets the obsidian control file URL. This gateway has no payment entry control, so there is
+        /// no URL; Rock's gateway control then shows a notice instead of any payment fields.
         /// </summary>
         /// <param name="financialGateway">The financial gateway.</param>
         /// <returns></returns>
         public string GetObsidianControlFileUrl( FinancialGateway financialGateway )
         {
-            return "/Obsidian/Controls/Internal/ApollosGatewayControl.obs.js";
+            return null;
         }
 
         /// <inheritdoc/>
@@ -408,49 +359,9 @@ namespace apollosproject.ApollosPlugin.Financial
         /// <returns></returns>
         public override List<Payment> GetPayments( FinancialGateway financialGateway, DateTime startDate, DateTime endDate, out string errorMessage )
         {
+            // Gifts reach Rock through the Apollos finance sync, not through Rock's payment download.
             errorMessage = string.Empty;
-            if ( !this.GetAttributeValue( financialGateway, AttributeKey.GenerateFakeGetPayments ).AsBoolean() )
-            {
-                return new List<Payment>();
-            }
-
-            var fakePayments = new List<Payment>();
-            var rockContext = new Rock.Data.RockContext();
-            var scheduledTransactionList = new FinancialScheduledTransactionService( rockContext ).Queryable().Where( a => a.FinancialGatewayId == financialGateway.Id ).ToList();
-            if ( !scheduledTransactionList.Any() )
-            {
-                return fakePayments;
-            }
-
-            bool isFailure = this.GetAttributeValue( financialGateway, AttributeKey.GenerateFakeGetPaymentsAsFailed ).AsBoolean();
-
-            foreach ( var scheduledTransaction in scheduledTransactionList )
-            {
-                // get a random scheduled Transaction (if any)
-                if ( scheduledTransaction == null )
-                {
-                    return new List<Payment>();
-                }
-
-                var transactionCode = $"{scheduledTransaction.GatewayScheduleId}_{startDate.ToString( "yyyyMMdd" )}";
-
-                var fakePayment = new Payment
-                {
-                    Amount = scheduledTransaction.TotalAmount,
-                    IsFailure = isFailure,
-                    Status = isFailure ? "Test Failed" : string.Empty,
-                    TransactionDateTime = startDate,
-                    CreditCardTypeValue = DefinedTypeCache.Get( Rock.SystemGuid.DefinedType.FINANCIAL_CREDIT_CARD_TYPE.AsGuid() ).DefinedValues.OrderBy( a => Guid.NewGuid() ).First(),
-                    CurrencyTypeValue = DefinedValueCache.Get( Rock.SystemGuid.DefinedValue.CURRENCY_TYPE_CREDIT_CARD.AsGuid() ),
-                    TransactionCode = transactionCode,
-                    GatewayScheduleId = scheduledTransaction.GatewayScheduleId,
-                    GatewayPersonIdentifier = scheduledTransaction?.FinancialPaymentDetail?.GatewayPersonIdentifier
-                };
-
-                fakePayments.Add( fakePayment );
-            }
-
-            return fakePayments;
+            return new List<Payment>();
         }
 
         /// <summary>
@@ -618,14 +529,12 @@ namespace apollosproject.ApollosPlugin.Financial
         /// <returns>Control.</returns>
         public Control GetHostedPaymentInfoControl( FinancialGateway financialGateway, string controlId, HostedPaymentInfoControlOptions options )
         {
-            return new ApollosGatewayPaymentControl
+            // This gateway never collects payment details, so the control only explains that.
+            return new NotificationBox
             {
                 ID = controlId,
-                EnableACH = options.EnableACH,
-                EnableCreditCard = options.EnableCreditCard,
-                DeclinedCardNumbers = this.GetAttributeValue( financialGateway, AttributeKey.DeclinedCardNumbers ),
-                DeclinedCVV = this.GetAttributeValue( financialGateway, AttributeKey.DeclinedCVV ),
-                MaxExpirationYears = this.GetAttributeValue( financialGateway, AttributeKey.MaxExpirationYears ),
+                NotificationBoxType = NotificationBoxType.Warning,
+                Text = NoPaymentProcessingMessage
             };
         }
 
@@ -638,7 +547,8 @@ namespace apollosproject.ApollosPlugin.Financial
         /// <returns>System.String.</returns>
         public string GetHostPaymentInfoSubmitScript( FinancialGateway financialGateway, Control hostedPaymentInfoControl )
         {
-            return ( hostedPaymentInfoControl as ApollosGatewayPaymentControl ).PostbackJS;
+            // There is no payment control to submit.
+            return string.Empty;
         }
 
         /// <summary>
@@ -651,13 +561,8 @@ namespace apollosproject.ApollosPlugin.Financial
         /// <param name="errorMessage">The error message.</param>
         public void UpdatePaymentInfoFromPaymentControl( FinancialGateway financialGateway, Control hostedPaymentInfoControl, ReferencePaymentInfo referencePaymentInfo, out string errorMessage )
         {
-            ApollosGatewayPaymentControl ApollosGatewayPaymentControl = hostedPaymentInfoControl as ApollosGatewayPaymentControl;
-            referencePaymentInfo.ReferenceNumber = ApollosGatewayPaymentControl.PaymentInfoToken;
-            referencePaymentInfo.PaymentExpirationDate = ApollosGatewayPaymentControl.PaymentExpirationDate;
-            referencePaymentInfo.InitialCurrencyTypeValue = ApollosGatewayPaymentControl.CurrencyTypeValue;
-            referencePaymentInfo.MaskedAccountNumber = ApollosGatewayPaymentControl.MaskedAccountNumber;
-            referencePaymentInfo.GatewayPersonIdentifier = "person_" + Guid.NewGuid().ToString( "N" );
-            errorMessage = null;
+            // No payment token or customer identifier is ever issued by this gateway.
+            errorMessage = NoPaymentProcessingMessage;
         }
 
         /// <summary>
@@ -681,11 +586,8 @@ namespace apollosproject.ApollosPlugin.Financial
         /// </value>
         public HostedGatewayMode[] GetSupportedHostedGatewayModes( FinancialGateway financialGateway )
         {
-            return this.GetAttributeValue( financialGateway, AttributeKey.GatewayMode )
-                .SplitDelimitedValues()
-                .Select( a => a.ConvertToEnum<HostedGatewayMode>() )?
-                .ToArray()
-                ?? new HostedGatewayMode[1] { HostedGatewayMode.Unhosted };
+            // Hosted only: in unhosted mode Rock renders its own card fields, which this gateway must never show.
+            return new[] { HostedGatewayMode.Hosted };
         }
 
         #endregion IHostedGatewayComponent
@@ -758,318 +660,5 @@ namespace apollosproject.ApollosPlugin.Financial
         }
 
         #endregion
-    }
-
-    /// <summary>
-    /// Class ApollosGatewayPaymentControl.
-    /// Implements the <see cref="System.Web.UI.WebControls.CompositeControl" />
-    /// Implements the <see cref="System.Web.UI.INamingContainer" />
-    /// Implements the <see cref="Rock.Financial.IHostedGatewayPaymentControlTokenEvent" />
-    /// Implements the <see cref="Rock.Financial.IHostedGatewayPaymentControlCurrencyTypeEvent" />
-    /// </summary>
-    /// <seealso cref="System.Web.UI.WebControls.CompositeControl" />
-    /// <seealso cref="System.Web.UI.INamingContainer" />
-    /// <seealso cref="Rock.Financial.IHostedGatewayPaymentControlTokenEvent" />
-    /// <seealso cref="Rock.Financial.IHostedGatewayPaymentControlCurrencyTypeEvent" />
-    public class ApollosGatewayPaymentControl : CompositeControl,
-       INamingContainer,
-       Rock.Financial.IHostedGatewayPaymentControlTokenEvent,
-       Rock.Financial.IHostedGatewayPaymentControlCurrencyTypeEvent
-    {
-
-        private RockTextBox _tbCreditCardNumber;
-        private RockTextBox _mypExpDate;
-        private RockTextBox _nbCVV;
-        private LinkButton _lbSubmit;
-
-        /// <summary>
-        /// Gets or sets a value indicating whether [enable ach].
-        /// </summary>
-        /// <value>
-        ///   <c>true</c> if [enable ach]; otherwise, <c>false</c>.
-        /// </value>
-        public bool EnableACH { get; set; } = true;
-
-        /// <summary>
-        /// Gets or sets a value indicating whether [enable credit card].
-        /// </summary>
-        /// <value>
-        ///   <c>true</c> if [enable credit card]; otherwise, <c>false</c>.
-        /// </value>
-        public bool EnableCreditCard { get; set; } = true;
-
-        /// <summary>
-        /// Gets the credit card number.
-        /// </summary>
-        /// <value>The credit card number.</value>
-        public string CreditCardNumber
-        {
-            get
-            {
-                EnsureChildControls();
-                return _tbCreditCardNumber.Text;
-            }
-        }
-
-        /// <summary>
-        /// Gets the expiration mmyy from the textbox. Returns null if the textbox is null or empty.
-        /// </summary>
-        /// <value>The expiration mmyy.</value>
-        public string ExpirationMMYY
-        {
-            get
-            {
-                EnsureChildControls();
-
-                return _mypExpDate.Text.IsNotNullOrWhiteSpace() ? _mypExpDate.Text.AsNumeric().PadLeft( 4, '0' ) : null;
-            }
-        }
-
-        /// <summary>
-        /// Gets the CVV.
-        /// </summary>
-        /// <value>The CVV.</value>
-        public string CVV
-        {
-            get
-            {
-                EnsureChildControls();
-                return _nbCVV.Text;
-            }
-        }
-
-        /// <summary>
-        /// Gets the currency type value.
-        /// </summary>
-        /// <value>The currency type value.</value>
-        public DefinedValueCache CurrencyTypeValue
-        {
-            get
-            {
-                return DefinedValueCache.Get( Rock.SystemGuid.DefinedValue.CURRENCY_TYPE_CREDIT_CARD );
-            }
-        }
-
-        /// <summary>
-        /// Gets the masked account number.
-        /// </summary>
-        /// <value>The masked account number.</value>
-        public string MaskedAccountNumber
-        {
-            get
-            {
-                return _tbCreditCardNumber.Text.Masked();
-            }
-        }
-
-        /// <summary>
-        /// Occurs when [token received].
-        /// </summary>
-        public event EventHandler<HostedGatewayPaymentControlTokenEventArgs> TokenReceived;
-
-        /// <summary>
-        /// Occurs when [currency type change].
-        /// </summary>
-        public event EventHandler<HostedGatewayPaymentControlCurrencyTypeEventArgs> CurrencyTypeChange;
-
-        /// <summary>
-        /// Creates the child controls.
-        /// </summary>
-        protected override void CreateChildControls()
-        {
-            base.CreateChildControls();
-
-            var pnlRow1 = new Panel { CssClass = "row form-row margin-t-md margin-b-lg" };
-            this.Controls.Add( pnlRow1 );
-
-            var pnlRow1Col1 = new Panel { CssClass = "col-md-6" };
-            var pnlRow1Col2 = new Panel { CssClass = "col-md-3" };
-            var pnlRow1Col3 = new Panel { CssClass = "col-md-3" };
-
-            pnlRow1.Controls.Add( pnlRow1Col1 );
-            pnlRow1.Controls.Add( pnlRow1Col2 );
-            pnlRow1.Controls.Add( pnlRow1Col3 );
-
-            _tbCreditCardNumber = new RockTextBox
-            {
-                ID = "_tbCreditCardNumber",
-                MaxLength = 16,
-                Placeholder = "Credit Card Number"
-            };
-
-            _mypExpDate = new RockTextBox
-            {
-                ID = "_mypExpDate",
-                Placeholder = "mm/yy",
-                MaxLength = 5
-            };
-
-            _nbCVV = new RockTextBox
-            {
-                ID = "_nbCVV",
-                Placeholder = "CVV",
-                MaxLength = 3
-            };
-
-            _lbSubmit = new LinkButton
-            {
-                ID = "_lbSubmit",
-                CssClass = "btn btn-primary btn-xs",
-                Text = "Submit"
-            };
-
-            // have it rendeed, but don't display. We are just using to to send the PostBack
-            _lbSubmit.Style[HtmlTextWriterStyle.Display] = "none";
-
-            _lbSubmit.Click += _lbSubmit_Click;
-
-            pnlRow1Col1.Controls.Add( _tbCreditCardNumber );
-            pnlRow1Col2.Controls.Add( _mypExpDate );
-            pnlRow1Col3.Controls.Add( _nbCVV );
-
-            Controls.Add( _lbSubmit );
-
-            if ( CurrencyTypeChange != null )
-            {
-                // do nothing
-            }
-        }
-
-        /// <summary>
-        /// Gets the token.
-        /// </summary>
-        /// <value>The token.</value>
-        public string PaymentInfoToken { get; private set; }
-
-        /// <summary>
-        /// Gets the payment expiration date.
-        /// </summary>
-        /// <value>The payment expiration date.</value>
-        public DateTime? PaymentExpirationDate
-        {
-            get
-            {
-                EnsureChildControls();
-
-                var expirationMonth = ExpirationMMYY?.Substring( 0, 2 ).AsIntegerOrNull() ?? 12;
-                var expirationYear = 2000 + ( ExpirationMMYY?.Substring( 2, 2 ).AsIntegerOrNull() ) ?? RockDateTime.Today.AddYears( 1 ).Year;
-
-                return new DateTime( expirationYear, expirationMonth, 1 );
-            }
-        }
-
-        /// <summary>
-        /// Gets the postback js.
-        /// </summary>
-        /// <value>The postback js.</value>
-        public string PostbackJS
-        {
-            get
-            {
-                EnsureChildControls();
-                var postbackJS = this.Page.ClientScript.GetPostBackEventReference( _lbSubmit, "" );
-                return postbackJS;
-            }
-        }
-
-        /// <summary>
-        /// Gets the declined card numbers.
-        /// </summary>
-        /// <value>The declined card numbers.</value>
-        public string DeclinedCardNumbers { get; internal set; }
-
-        /// <summary>
-        /// Gets the declined CVV.
-        /// </summary>
-        /// <value>The declined CVV.</value>
-        public string DeclinedCVV { get; internal set; }
-
-        /// <summary>
-        /// Gets the maximum expiration years.
-        /// </summary>
-        /// <value>The maximum expiration years.</value>
-        public string MaxExpirationYears { get; internal set; }
-
-        /// <summary>
-        /// Lbs the submit click.
-        /// </summary>
-        /// <param name="sender">The sender.</param>
-        /// <param name="e">The <see cref="System.EventArgs"/> instance containing the event data.</param>
-        private void _lbSubmit_Click( object sender, EventArgs e )
-        {
-            PaymentInfoToken = "token_" + Guid.NewGuid().ToString( "N" );
-
-            Rock.Financial.HostedGatewayPaymentControlTokenEventArgs hostedGatewayPaymentControlTokenEventArgs = new Rock.Financial.HostedGatewayPaymentControlTokenEventArgs
-            {
-                IsValid = true,
-                Token = this.PaymentInfoToken,
-            };
-
-            var cardIsDeclined = ( DeclinedCardNumbers ?? "" ).SplitDelimitedValues().Any( n => _tbCreditCardNumber.Text.EndsWith( n ) );
-
-            string mmyy = ExpirationMMYY;
-            DateTime? expirationDate = null;
-            if ( !string.IsNullOrWhiteSpace( mmyy ) && mmyy.Length == 4 )
-            {
-                var expirationMonth = mmyy.Substring( 0, 2 ).AsIntegerOrNull() ?? 1;
-                var expirationYear = mmyy.Substring( 2, 2 ).AsIntegerOrNull() ?? 00;
-
-                /*
-                     5/13/2024 - NA
-
-                      Calendar.TwoDigitYearMax defaulted to 2029 for GregorianCalendar and other Gregorian-like calendars.
-                      That value meant that two-digit years from 00 to 29 translated to 2000-2029. Two-digit years from
-                      30 to 99 translated to 1930-1999. 
-
-                      In .NET 8, the default TwoDigitYearMax property value for GregorianCalendar and other
-                      Gregorian-like calendars has now changed from 2029 to 2049.
-
-                      Therefore, please remove this after we update to .NET 8.
-
-                     Reason: See https://learn.microsoft.com/en-us/dotnet/core/compatibility/globalization/8.0/twodigityearmax-default
-                */
-
-                var fourDigitYear = RockDateTime.ToFourDigitYearForCreditCardExpiration( expirationYear );
-                expirationDate = new DateTime( fourDigitYear, expirationMonth, 1 );
-            }
-
-            if ( _tbCreditCardNumber.Text.IsNullOrWhiteSpace() )
-            {
-                hostedGatewayPaymentControlTokenEventArgs.IsValid = false;
-                hostedGatewayPaymentControlTokenEventArgs.ErrorMessage = "Card Number cannot be blank";
-            }
-            else if ( cardIsDeclined )
-            {
-                hostedGatewayPaymentControlTokenEventArgs.IsValid = false;
-                hostedGatewayPaymentControlTokenEventArgs.ErrorMessage = "Card Number declined";
-            }
-            else if ( _nbCVV.Text.IsNullOrWhiteSpace() )
-            {
-                hostedGatewayPaymentControlTokenEventArgs.IsValid = false;
-                hostedGatewayPaymentControlTokenEventArgs.ErrorMessage = "CVV cannot be blank";
-            }
-            else if ( _nbCVV.Text == DeclinedCVV )
-            {
-                hostedGatewayPaymentControlTokenEventArgs.IsValid = false;
-                hostedGatewayPaymentControlTokenEventArgs.ErrorMessage = "Invalid CVV";
-            }
-            else if ( expirationDate == null )
-            {
-                hostedGatewayPaymentControlTokenEventArgs.IsValid = false;
-                hostedGatewayPaymentControlTokenEventArgs.ErrorMessage = "Expiration date cannot be blank";
-            }
-            else if ( expirationDate.Value < RockDateTime.Now.AddMonths( 1 ) )
-            {
-                hostedGatewayPaymentControlTokenEventArgs.IsValid = false;
-                hostedGatewayPaymentControlTokenEventArgs.ErrorMessage = "Expired Card";
-            }
-            else
-            {
-                hostedGatewayPaymentControlTokenEventArgs.IsValid = true;
-                hostedGatewayPaymentControlTokenEventArgs.ErrorMessage = "";
-            }
-
-            TokenReceived?.Invoke( this, hostedGatewayPaymentControlTokenEventArgs );
-        }
     }
 }
