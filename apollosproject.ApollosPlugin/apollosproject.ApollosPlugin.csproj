@@ -117,12 +117,20 @@
     <!-- Unfortunately, the powershell Compress-Archive is not compatible     -->
     <!-- with Rock's RockShop installer, so you have to manually zip it.      -->
     <!-- ******************************************************************** -->
+    <!-- Start from an empty folder so files removed from the plugin don't linger in the package -->
+    <RemoveDir Directories="$(ProjectDir)Packaging\temp" />
     <Exec Command="echo &quot;%(TheVersion.Version)&quot; &gt; .version " />
     <Exec Command="xcopy &quot;.version&quot; $(ProjectDir)Packaging\temp\install\ /y /i" />
     <Exec Command="xcopy &quot;.version&quot; $(ProjectDir)Packaging\temp\uninstall\ /y /i" />
     <Exec Command="xcopy &quot;$(OutputPath)apollosproject.ApollosPlugin.dll&quot; $(ProjectDir)Packaging\temp\content\bin\ /y /i" />
     <Exec Command="xcopy &quot;$(OutputPath)apollosproject.ApollosPlugin.xml&quot; $(ProjectDir)Packaging\temp\content\bin\ /y /i" />
-    <Exec Command="xcopy &quot;..\RockWeb\Plugins\apollosproject&quot; $(ProjectDir)Packaging\temp\content\Plugins\apollosproject\ /y /i /e" />
+    <!-- Plugin web files, without IDE state such as .vs folders and per-user settings -->
+    <ItemGroup>
+      <PluginWebFiles Include="..\RockWeb\Plugins\apollosproject\**\*" Exclude="..\RockWeb\Plugins\apollosproject\**\.vs\**;..\RockWeb\Plugins\apollosproject\**\*.suo;..\RockWeb\Plugins\apollosproject\**\*.user" />
+    </ItemGroup>
+    <Copy SourceFiles="@(PluginWebFiles)" DestinationFiles="@(PluginWebFiles->'$(ProjectDir)Packaging\temp\content\Plugins\apollosproject\%(RecursiveDir)%(Filename)%(Extension)')" />
+    <!-- Files Rock deletes on install, so upgrades drop files that are no longer shipped -->
+    <Copy SourceFiles="$(ProjectDir)Plugin\install\deletefile.lst" DestinationFolder="$(ProjectDir)Packaging\temp\install\" />
     <Message Importance="High" Text="Zipping to $(ProjectDir)Packaging\$(PluginName).%(TheVersion.Version).zip" />
     <Exec Command="(powershell Compress-Archive -CompressionLevel NoCompression -Path $(ProjectDir)Packaging\temp\* -DestinationPath '$(ProjectDir)Packaging\$(PluginName).%(TheVersion.Version).REZIP_AND_RENAME_PLUGIN.zip' -Force)" />
     <Exec Command="REM ren &quot;$(ProjectDir)Packaging\$(PluginName).%(TheVersion.Version).zip&quot; &quot;$(PluginName).%(TheVersion.Version).plugin&quot;" />
