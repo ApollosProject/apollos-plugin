@@ -77,6 +77,19 @@ namespace apollosproject.ApollosPlugin.Financial
         /// </summary>
         internal const string NoPaymentProcessingMessage = "The Apollos gateway records gifts already processed by Apollos and cannot process payments. Choose your church's payment gateway instead.";
 
+        /// <summary>
+        /// Shown when someone tries to cancel an Apollos recurring gift from Rock.
+        /// </summary>
+        internal const string ManagedByApollosMessage = "This recurring gift is managed by Apollos. Cancel it in the Apollos app or Apollos admin to stop future charges.";
+
+        /// <summary>
+        /// Whether the schedule mirrors a Stripe subscription that Apollos manages.
+        /// </summary>
+        private static bool IsStripeSubscription( FinancialScheduledTransaction transaction )
+        {
+            return transaction?.GatewayScheduleId?.StartsWith( "sub_", StringComparison.Ordinal ) == true;
+        }
+
         #region Obsidian
 
         /// <summary>
@@ -325,6 +338,15 @@ namespace apollosproject.ApollosPlugin.Financial
         /// <returns></returns>
         public override bool CancelScheduledPayment( FinancialScheduledTransaction transaction, out string errorMessage )
         {
+            // Apollos recurring gifts live in Stripe. Marking one inactive here would leave Stripe
+            // charging the donor, so refuse and send them to Apollos. Schedules that never came
+            // from Stripe can still be cleaned up locally.
+            if ( IsStripeSubscription( transaction ) )
+            {
+                errorMessage = ManagedByApollosMessage;
+                return false;
+            }
+
             transaction.IsActive = false;
             errorMessage = string.Empty;
             return true;
