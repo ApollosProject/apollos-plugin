@@ -253,6 +253,16 @@ namespace apollosproject.ApollosPlugin.Financial
         }
 
         /// <summary>
+        /// This gateway never collects payment details, so Rock must not show its own card or bank fields for it.
+        /// </summary>
+        public override bool SupportsStandardRockPaymentEntryForm => false;
+
+        /// <summary>
+        /// The payment method of a schedule can't be changed from Rock; schedules are managed in Apollos.
+        /// </summary>
+        public override bool IsUpdatingSchedulePaymentMethodSupported => false;
+
+        /// <summary>
         /// Charges the specified payment info.
         /// </summary>
         /// <param name="financialGateway">The financial gateway.</param>
@@ -608,8 +618,10 @@ namespace apollosproject.ApollosPlugin.Financial
         /// </value>
         public HostedGatewayMode[] GetSupportedHostedGatewayModes( FinancialGateway financialGateway )
         {
-            // Hosted only: in unhosted mode Rock renders its own card fields, which this gateway must never show.
-            return new[] { HostedGatewayMode.Hosted };
+            // No mode: Rock then never offers to take a payment through this gateway. Rock's own card
+            // fields stay hidden through SupportsStandardRockPaymentEntryForm and
+            // IsUpdatingSchedulePaymentMethodSupported.
+            return new HostedGatewayMode[0];
         }
 
         #endregion IHostedGatewayComponent
