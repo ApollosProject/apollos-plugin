@@ -261,8 +261,9 @@ namespace RockWeb.Plugins.apollosproject.ApollosPlugin
                 dv.SetAttributeValue( "BaseUrl", baseUrl );
                 dv.SetAttributeValue( "ChurchSlug", tbChurchSlug.Text.Trim() );
 
-                // A blank box keeps the saved key. Either way the key is written encrypted,
-                // so a key that was saved as plain text gets encrypted on this save.
+                // A blank box keeps the saved key. Either way the key is written in the
+                // plugin's encrypted format, so a plain-text key or one saved through
+                // Rock's Encrypted Text field is converted on this save.
                 var apiKey = newApiKey.IsNotNullOrWhiteSpace()
                     ? newApiKey
                     : ClusterApiKey.Decrypt( dv.GetAttributeValue( "ApiKey" ) );
@@ -270,7 +271,7 @@ namespace RockWeb.Plugins.apollosproject.ApollosPlugin
                 hasSavedKey = apiKey.IsNotNullOrWhiteSpace();
                 if ( hasSavedKey )
                 {
-                    dv.SetAttributeValue( "ApiKey", Encryption.EncryptString( apiKey ) );
+                    dv.SetAttributeValue( "ApiKey", ClusterApiKey.Encrypt( apiKey ) );
                 }
 
                 dv.SaveAttributeValues( rockContext );

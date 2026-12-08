@@ -75,7 +75,7 @@ Create a Defined Type named `Apollos Plugin` (the name is configurable). Add Def
 
 * `BaseUrl` — Apollos cluster URL, e.g. `https://cluster.apollos.app`. It must be `https` on `apollos.app` or one of its subdomains. Leave it blank to use `https://cluster.apollos.app`.
 * `ChurchSlug` — church identifier sent as the `x-church` header
-* `ApiKey` — cluster API key sent as the `x-api-key` header (use an Encrypted Text field). The settings block stores it encrypted.
+* `ApiKey` — cluster API key sent as the `x-api-key` header (a Text field; an existing Encrypted Text field also works). Set it from the settings block below, which stores it encrypted in a format Rock's own attribute editors do not decrypt.
 
 The **Apollos Cluster Configuration** block (`ApollosAudit.ascx`) on the Apollos Dashboard lets an admin pick a Defined Value and edit those three fields. Saving requires Edit permission on the block; people with only View see the settings without a Save button. The saved API key is never shown. Leave the API Key box blank to keep it, or type a new key to replace it. A key saved as plain text by an older version is still read, and is encrypted the next time the settings are saved. The finance sync job reads the same Defined Value. It skips the sync without sending the key when the Base URL is not an allowed `https` address, and it does not follow redirects.
 
