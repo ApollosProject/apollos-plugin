@@ -8,23 +8,25 @@ namespace apollosproject.ApollosPlugin.Cluster
     public static class ClusterApiKey
     {
         /// <summary>
-        /// Marks a key encrypted by this plugin. Rock's Encrypted Text field cannot
-        /// decrypt a prefixed value, so Rock's own attribute editors never put the
-        /// decrypted key into a page.
+        /// Marks a key encrypted by this plugin on a plain Text attribute, so the
+        /// stored value is never mistaken for a plain-text key.
         /// </summary>
         private const string Prefix = "apollos-cluster-key:v1:";
 
         /// <summary>
-        /// Encrypts an API key for storage.
+        /// Encrypts an API key for storage. An Encrypted Text attribute gets the value
+        /// in Rock's own format, so saving the Defined Value in Rock keeps the key.
+        /// A plain Text attribute gets the prefixed value, which Rock shows as is.
         /// </summary>
-        public static string Encrypt( string apiKey )
+        public static string Encrypt( string apiKey, bool isEncryptedTextField )
         {
             if ( string.IsNullOrWhiteSpace( apiKey ) )
             {
                 return apiKey;
             }
 
-            return Prefix + Encryption.EncryptString( apiKey );
+            var encrypted = Encryption.EncryptString( apiKey );
+            return isEncryptedTextField ? encrypted : Prefix + encrypted;
         }
 
         /// <summary>
