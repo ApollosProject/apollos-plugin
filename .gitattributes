@@ -1,0 +1,2 @@
+# Rock's package installer splits deletefile.lst on Windows line endings.
+*.lst text eol=crlf

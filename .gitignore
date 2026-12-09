@@ -366,3 +366,12 @@ Rockit.sln
 
 
 
+
+# The RockWeb/Plugins/apollosproject/**/ re-include above overrides the
+# Visual Studio rules at the top, so exclude IDE state again here.
+**/.vs/
+*.suo
+*.user
+
+# Scratch folder the PackagePlugin build target rebuilds on every Release build
+apollosproject.ApollosPlugin/Packaging/temp/
