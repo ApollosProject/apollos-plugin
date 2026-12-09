@@ -30,11 +30,11 @@ These pieces are how Rock stores Apollos cluster credentials and how giving data
 ### Cluster credentials (Defined Type)
 Create a Defined Type named `Apollos Plugin` (the name is configurable). Add Defined Values for each environment, for example `Production` and `Development`. On those values, add attributes:
 
-* `BaseUrl` — Apollos cluster URL, e.g. `https://cluster.apollos.app`
+* `BaseUrl` — Apollos cluster URL, e.g. `https://cluster.apollos.app`. It must be `https` on `apollos.app` or one of its subdomains. Leave it blank to use `https://cluster.apollos.app`.
 * `ChurchSlug` — church identifier sent as the `x-church` header
-* `ApiKey` — cluster API key sent as the `x-api-key` header (use an Encrypted Text field)
+* `ApiKey` — cluster API key sent as the `x-api-key` header (prefer a Text field). Set it from the settings block below, which stores it encrypted for either field type. On a Text field, Rock's Defined Value editor shows only the encrypted value. On an Encrypted Text field, Rock's editor decrypts it for anyone who can edit that Defined Value.
 
-The **Apollos Cluster Configuration** block (`ApollosAudit.ascx`) on the Apollos Dashboard lets an admin pick a Defined Value and edit those three fields. The finance sync job reads the same Defined Value.
+The **Apollos Cluster Configuration** block (`ApollosAudit.ascx`) on the Apollos Dashboard lets an admin pick a Defined Value and edit those three fields. Saving requires Edit permission on the block; people with only View see the settings without a Save button. The saved API key is never shown. Leave the API Key box blank to keep it, or type a new key to replace it. A key saved as plain text by an older version is still read, and is encrypted the next time the settings are saved. The finance sync job reads the same Defined Value. It skips the sync without sending the key when the Base URL is not an allowed `https` address, and it does not follow redirects.
 
 ### Apollos Finance Sync job
 `Jobs/StripeSyncJob.cs` registers a Rock job named **Apollos Finance Sync**. Configure it with:
