@@ -2,6 +2,7 @@
 using Rock.Attribute;
 using Rock.Data;
 using Rock.Model;
+using Rock.Security;
 using Rock.Web.Cache;
 using Rock.Web.UI;
 
@@ -9,6 +10,8 @@ using System;
 using System.ComponentModel;
 using System.Linq;
 using System.Threading;
+
+using apollosproject.ApollosPlugin.Cluster;
 
 namespace RockWeb.Plugins.apollosproject.ApollosPlugin
 {
@@ -93,6 +96,27 @@ namespace RockWeb.Plugins.apollosproject.ApollosPlugin
             }
         }
 
+        /// <summary>
+        /// True when the Defined Value belongs to the Defined Type this block is configured for.
+        /// </summary>
+        private bool IsConfiguredDefinedType( int definedTypeId )
+        {
+            var configuredId = dvpConfig.DefinedTypeId;
+            return configuredId.HasValue && configuredId.Value == definedTypeId;
+        }
+
+        private void ShowMessage( Rock.Web.UI.Controls.NotificationBoxType type, string text )
+        {
+            nb.Visible = true;
+            nb.NotificationBoxType = type;
+            nb.Text = text;
+        }
+
+        private void SetApiKeyPlaceholder( bool hasSavedKey )
+        {
+            tbApiKey.Attributes["placeholder"] = hasSavedKey ? "A key is saved" : "No key saved";
+        }
+
         #endregion
 
         protected override void OnInit( EventArgs e )
@@ -130,6 +154,13 @@ namespace RockWeb.Plugins.apollosproject.ApollosPlugin
         {
             base.OnLoad( e );
 
+            // Viewers can see the settings; only people with Edit on this block can change them.
+            var canEdit = IsUserAuthorized( Authorization.EDIT );
+            btnSave.Visible = canEdit;
+            tbBaseUrl.Enabled = canEdit;
+            tbChurchSlug.Enabled = canEdit;
+            tbApiKey.Enabled = canEdit;
+
             if ( !IsPostBack )
             {
                 // Default to "Production" unless admin sets differently
@@ -160,70 +191,106 @@ namespace RockWeb.Plugins.apollosproject.ApollosPlugin
             int? dvId = dvpConfig.SelectedValueAsId();
             if ( !dvId.HasValue )
             {
-                nb.Visible = true;
-                nb.NotificationBoxType = Rock.Web.UI.Controls.NotificationBoxType.Warning;
-                nb.Text = "Select a configuration to load.";
+                ShowMessage( Rock.Web.UI.Controls.NotificationBoxType.Warning, "Select a configuration to load." );
                 ClearInputs();
                 return;
             }
 
             var dv = DefinedValueCache.Get( dvId.Value );
-            if ( dv == null )
+            if ( dv == null || !IsConfiguredDefinedType( dv.DefinedTypeId ) )
             {
-                nb.Visible = true;
-                nb.NotificationBoxType = Rock.Web.UI.Controls.NotificationBoxType.Danger;
-                nb.Text = "Selected configuration not found.";
+                ShowMessage( Rock.Web.UI.Controls.NotificationBoxType.Danger, "Selected configuration not found." );
                 ClearInputs();
                 return;
             }
 
             // Read attribute values
-            tbBaseUrl.Text = dv.GetAttributeValue( "BaseUrl" ) ?? "https://cluster.apollos.app";
+            var baseUrl = dv.GetAttributeValue( "BaseUrl" );
+            tbBaseUrl.Text = string.IsNullOrWhiteSpace( baseUrl ) ? ClusterBaseUrl.Default : baseUrl;
             tbChurchSlug.Text = dv.GetAttributeValue( "ChurchSlug" ) ?? string.Empty;
-            tbApiKey.Text = dv.GetAttributeValue( "ApiKey" ); // EncryptedText handled by Rock
+
+            // The saved key is never sent to the browser.
+            tbApiKey.Text = string.Empty;
+            SetApiKeyPlaceholder( dv.GetAttributeValue( "ApiKey" ).IsNotNullOrWhiteSpace() );
         }
 
         protected void btnSave_Click( object sender, EventArgs e )
         {
             nb.Visible = false;
 
+            // Take the typed key and clear the box so it is not rendered back into the page.
+            var newApiKey = ( tbApiKey.Text ?? string.Empty ).Trim();
+            tbApiKey.Text = string.Empty;
+
+            if ( !IsUserAuthorized( Authorization.EDIT ) )
+            {
+                ShowMessage( Rock.Web.UI.Controls.NotificationBoxType.Danger, "You are not authorized to edit these settings." );
+                return;
+            }
+
             // Use SelectedValueAsId() when reading the selection
             int? dvId = dvpConfig.SelectedValueAsId();
             if ( !dvId.HasValue )
             {
-                nb.Visible = true;
-                nb.NotificationBoxType = Rock.Web.UI.Controls.NotificationBoxType.Warning;
-                nb.Text = "Select a configuration to save.";
+                ShowMessage( Rock.Web.UI.Controls.NotificationBoxType.Warning, "Select a configuration to save." );
                 return;
             }
 
+            // A blank Base URL means the default cluster URL.
+            var baseUrl = tbBaseUrl.Text.Trim();
+            if ( baseUrl.IsNotNullOrWhiteSpace() && !ClusterBaseUrl.IsAllowed( baseUrl ) )
+            {
+                ShowMessage(
+                    Rock.Web.UI.Controls.NotificationBoxType.Warning,
+                    $"Base URL must be an https address on apollos.app, for example {ClusterBaseUrl.Default}." );
+                return;
+            }
+
+            bool hasSavedKey;
             using ( var rockContext = new RockContext() )
             {
                 var dv = new DefinedValueService( rockContext ).Get( dvId.Value );
-                if ( dv == null )
+                if ( dv == null || !IsConfiguredDefinedType( dv.DefinedTypeId ) )
                 {
-                    nb.Visible = true;
-                    nb.NotificationBoxType = Rock.Web.UI.Controls.NotificationBoxType.Danger;
-                    nb.Text = "Selected configuration not found.";
+                    ShowMessage( Rock.Web.UI.Controls.NotificationBoxType.Danger, "Selected configuration not found." );
                     return;
                 }
 
                 dv.LoadAttributes( rockContext );
 
-                dv.SetAttributeValue( "BaseUrl", tbBaseUrl.Text.Trim() );
+                dv.SetAttributeValue( "BaseUrl", baseUrl );
                 dv.SetAttributeValue( "ChurchSlug", tbChurchSlug.Text.Trim() );
-                dv.SetAttributeValue( "ApiKey", tbApiKey.Text ); // EncryptedText field type
+
+                // A blank box keeps the saved key. Either way the key is written encrypted,
+                // so a key that was saved as plain text gets encrypted on this save. The
+                // format follows the attribute's field type so Rock's own editor can still
+                // read and save an Encrypted Text value.
+                var apiKey = newApiKey.IsNotNullOrWhiteSpace()
+                    ? newApiKey
+                    : ClusterApiKey.Decrypt( dv.GetAttributeValue( "ApiKey" ) );
+
+                hasSavedKey = apiKey.IsNotNullOrWhiteSpace();
+                if ( hasSavedKey )
+                {
+                    AttributeCache apiKeyAttribute;
+                    dv.Attributes.TryGetValue( "ApiKey", out apiKeyAttribute );
+                    var isEncryptedTextField = apiKeyAttribute?.FieldType?.Field is Rock.Field.Types.EncryptedTextFieldType;
+                    dv.SetAttributeValue( "ApiKey", ClusterApiKey.Encrypt( apiKey, isEncryptedTextField ) );
+                }
 
                 dv.SaveAttributeValues( rockContext );
             }
 
-            nb.Visible = true;
-            nb.NotificationBoxType = Rock.Web.UI.Controls.NotificationBoxType.Success;
-            nb.Text = "Settings saved.";
+            SetApiKeyPlaceholder( hasSavedKey );
+            ShowMessage( Rock.Web.UI.Controls.NotificationBoxType.Success, "Settings saved." );
         }
 
         private void ClearInputs()
         {
+            tbBaseUrl.Text = string.Empty;
+            tbChurchSlug.Text = string.Empty;
+            tbApiKey.Text = string.Empty;
+            tbApiKey.Attributes.Remove( "placeholder" );
         }
     }
 }

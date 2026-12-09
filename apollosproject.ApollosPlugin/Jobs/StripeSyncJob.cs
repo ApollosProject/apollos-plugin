@@ -15,6 +15,8 @@ using Rock.Jobs;
 using Rock.Model;
 using Rock.Web.Cache;
 
+using apollosproject.ApollosPlugin.Cluster;
+
 namespace apollosproject.ApollosPlugin.Jobs
 {
 [System.ComponentModel.DisplayName( "Apollos Finance Sync" )]
@@ -112,9 +114,25 @@ public class StripeSyncJob : RockJob
         }
 
         // Pull config from DV attributes
-        var apiKey = dv.GetAttributeValue( "ApiKey" );
+        var apiKey = ClusterApiKey.Decrypt( dv.GetAttributeValue( "ApiKey" ) );
         var church = dv.GetAttributeValue( "ChurchSlug" ); // used in x-church header
-        var baseUrl = ( dv.GetAttributeValue( "BaseUrl" ) ?? "https://cluster.apollos.app" ).TrimEnd( '/' );
+        var configuredBaseUrl = dv.GetAttributeValue( "BaseUrl" );
+        var baseUrl = ( string.IsNullOrWhiteSpace( configuredBaseUrl ) ? ClusterBaseUrl.Default : configuredBaseUrl.Trim() ).TrimEnd( '/' );
+
+        // The API key is only ever sent over https to an Apollos host.
+        if ( !ClusterBaseUrl.IsAllowed( baseUrl ) )
+        {
+            UpdateStatusSnapshot(
+                status: "failed",
+                progress: 0,
+                matchErrors: 0,
+                syncChargeErrors: 0,
+                syncSubscriptionErrors: 0,
+                errors: new List<string> { "Base URL must be an https address on apollos.app. The sync did not run." },
+                jobId: jobId
+            );
+            return;
+        }
 
         var timeoutSecs = 60;
         var pollIntervalSeconds = 3;   // How often to poll GET status
@@ -152,7 +170,8 @@ public class StripeSyncJob : RockJob
 
         try
         {
-            using ( var client = new HttpClient { Timeout = TimeSpan.FromSeconds( timeoutSecs ) } )
+            // Redirects are not followed, so the API key headers never go to another host.
+            using ( var client = new HttpClient( new HttpClientHandler { AllowAutoRedirect = false } ) { Timeout = TimeSpan.FromSeconds( timeoutSecs ) } )
             {
                 client.DefaultRequestHeaders.Clear();
                 client.DefaultRequestHeaders.Accept.Add( new MediaTypeWithQualityHeaderValue( "application/json" ) );
