@@ -1,10 +1,10 @@
 # Apollos Plugin
-An API plugin for Rock RMS. It adds REST endpoints used by Apollos mobile apps, plus optional giving/finance pieces that talk to the Apollos cluster. 
+A plugin for Rock RMS. It adds the Apollos Dashboard blocks plus optional giving/finance pieces that talk to the Apollos cluster.
 
 ## Tech Specs
 The Apollos plugin is written in C#, currently using version `4.7.2` of the .NET Framework. It is written specifically to work with Rock RMS. You can find out more about Rock at https://www.rockrms.com.
 
-The finance features in `1.8.1.0` (cluster settings, finance sync job, and giving gateway) were built against **Rock v18**. The original REST endpoints still target the Rock APIs described below; if you are on an older Rock, you may only want the REST controller and dashboard blocks from earlier plugin versions.
+The finance features in `1.8.1.0` (cluster settings, finance sync job, and giving gateway) were built against **Rock v18**. If you are on an older Rock, you may only want the dashboard blocks from earlier plugin versions.
 
 ## Setup your development environment
 If you’re interested in contributing to this plugin, the first step is to get your development environment up and running. 
@@ -24,51 +24,8 @@ First things first, clone down this repo. It can technically live anywhere, but 
 
 **Note**: We should mention here that the Apollos plugin project does not automatically copy down the compiled DLL to your Rock `RockWeb\bin` folder. So every time you make a change to the plugin code and compile, you will need to copy the newly generated DLL to the `RockWeb\bin` folder and probably recompile Rock. This just guarantees that you’re using the latest and greatest version of your plugin code when you run Rock.
 
-* At this point, you should be able to get to the Rock API Docs by going to `Admin Tools > Power Tools > API Docs`. Look for `Apollos` in the sidebar. 
-
-## What am I looking at?
-So you’ve got the Apollos plugin open in Visual Studio, but what next?
-
-All of the API endpoints we’ve created so far live in the `ApollosController.cs` file (which can be found in the `Rest` folder. 
-
-Let’s talk a little bit about what a Rock API endpoint looks like.
-
-### Anatomy of an API endpoint
-```
-#region GetContentByIds
-  /// <summary>
-    /// Returns a list of content channel items based on a list of content channel item ids.
-  /// </summary>
-  /// <param name="ids"></param>
-  /// <returns></returns>
-  [HttpGet]
-  [EnableQuery]
-  [Authenticate, Secured]
-  [System.Web.Http.Route("api/Apollos/GetContentChannelItemsByIds")]
-  public IQueryable<ContentChannelItem> GetByIds( string ids)
-  {
-    RockContext rockContext = new RockContext();
-    rockContext.Configuration.ProxyCreationEnabled = false;
-    List<int> idList = ids.Split(',').Select(int.Parse).ToList();
-    IQueryable<ContentChannelItem> contentChannelItemList = new ContentChannelItemService(rockContext).Queryable().AsNoTracking().Where(item => idList.Contains(item.Id)) ;
-
-    return contentChannelItemList;
-  }
-#endregion
-```
-
-All the endpoints you create should follow this pattern. So what are we looking at here?
-* Every endpoint should live in its own region. This keeps everything nicely separated and easily collapsible. 
-* It should _at a minimum_ have a `<summary>`. Answer the question “What does this endpoint do?” It can also include callouts for passed in parameters and what the function returns.
-* The section of things in brackets are attributes. In this case, we are calling out that this endpoint:
-	*  is doing a `GET`
-	* it has `OData` querying enabled
-	* the user is authenticated and has the right security permissions to use this endpoint
-	* and that its route is defined.
-* The rest is the function that gets the content channel items and returns them in a list.
-
 ## Finance and Apollos Cluster
-These pieces live alongside the REST API. They are how Rock stores Apollos cluster credentials and how giving data gets synced.
+These pieces are how Rock stores Apollos cluster credentials and how giving data gets synced.
 
 ### Cluster credentials (Defined Type)
 Create a Defined Type named `Apollos Plugin` (the name is configurable). Add Defined Values for each environment, for example `Production` and `Development`. On those values, add attributes:
@@ -119,70 +76,6 @@ Your PR has been approved and merged. Congrats! There’s still one more step to
 * Once you’re ready to go, click `Submit for Review`.
 
 Reading and following the instructions in the _Packaging Plugins and Themes_ documentation (found https://rockrms.blob.core.windows.net/documentation/PDFs/2a8a41e238b94f6587ba2024c8666f00_PackagingPluginsandThemes.pdf) is also a fantastic way to go. 
-
-## API Endpoints
-What endpoints are available and what do they do?
-
-### `GetContentChannelItemsByIds`
-* **Type**: GET
-* **Parameters**: `string ids`
-* **Route**: `api/Apollos/GetContentChannelItemsByIds`
-* **Description**: Returns a list of content channel items based on a list of content channel item ids.
-
-### `GetInteractionsByForeignKeys`
-* **Type**: GET
-* **Parameters**: `string keys`
-* **Route**: `api/Apollos/GetInteractionsByForeignKeys`
-* **Description**: Returns a list of interactions based on a list of foreign keys.
-
-### `ContentChannelItemsByDataViewGuids`
-* **Type**: GET
-* **Parameters**: `string guids`
-* **Route**: `api/Apollos/ContentChannelItemsByDataViewGuids`
-* **Description**: Returns a list of content channel items based on a list of dataview guids.
-
-### `GetPersistedDataViewsForEntity`
-* **Type**: GET
-* **Parameters**: `int entityTypeId, int entityId, System.Guid? categoryGuid, int categoryId`
-* **Route**: `api/Apollos/GetPersistedDataViewsForEntity/{entityTypeId}/{entityId}`
-* **Description**: Returns a list of dataviews that a person is a part of.
-* **Status**: Disabled in `1.8.1.0` (the implementation is commented out after a Rock API change). Restore it only after verifying `DataViewPersistedValues` still matches your Rock version.
-
-### `GetEventItemOccurencesByCalendarId`
-* **Type**: GET
-* **Parameters**: `int id`
-* **Route**: `api/Apollos/GetEventItemOccurencesByCalendarId`
-* **Description**: Returns a list of event item occurrences, filtered by a specific CalendarId
-
-### `ContentChannelItemsByCampusIdAndAttributeValue`
-* **Type**: GET
-* **Parameters**: `string attributeValues, string attributeKey, int campusId`
-* **Route**: `api/Apollos/ContentChannelItemsByCampusIdAndAttributeValue`
-* **Description**: Returns a list of content channel items filtered by an attribute value and a campus id
-
-### `ContentChannelItemsByCampusId`
-* **Type**: GET
-* **Parameters**: `int campusId`
-* **Route**: `api/Apollos/ContentChannelItemsByCampusId`
-* **Description**: Returns a list of content channel items filtered by a campusId
-
-### `ContentChannelItemsByAttributeValue`
-* **Type**: GET
-* **Parameters**: `string attributeValues, string attributeKey`
-* **Route**: `api/Apollos/ContentChannelItemsByAttributeValue`
-* **Description**: Returns a list of content channel items filtered by an attribute value.
-
-### `ContentChannelItems/GetByCurrentPerson`
-* **Type**: GET
-* **Parameters**: `string contentChannelIds`
-* **Route**: `api/Apollos/ContentChannelItems/GetByCurrentPerson`
-* **Description**: Returns a list of content channel items filtered by the permissions of the current person.
-
-### `ChangedContentChannelItemsByDate`
-* **Type**: GET
-* **Parameters**: `DateTime changedSinceDate`
-* **Route**: `api/Apollos/ChangedContentChannelItemsByDate`
-* **Description**: Returns a list of content channel items that: (a) were created or changed since the passed in date and (b) had attributes that were created or changed since the passed in date.
 
 ## Updating via the Rock Shop
 If you are updating the plugin from one version to another via the Rock Shop, you should know that as of this writing, downloading the latest version of the plugin does NOT automatically overwrite
